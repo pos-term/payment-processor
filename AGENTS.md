@@ -131,8 +131,6 @@ Keep this section current: tick items in the same PR that finishes them.
 
 - [x] SSE `GET /v1/transactions/stream`: shared Redis Streams journal, replay via `Last-Event-ID`, resync after retention/loss/outage, terminal/status filters, 15 s keep-alive and graceful disconnect
 
-### To do
-
-- [ ] Publish the first release tag and verify the GHCR pull from [infra](https://github.com/pos-term/infra)
+- [x] Published the first release (`v0.1.0`) to GHCR and verified that [infra](https://github.com/pos-term/infra) pulls it without login and starts the processor
 
 When you finish an item, move it to Done, and update the README (both languages) if behaviour changed.
