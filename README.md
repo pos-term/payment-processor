@@ -70,6 +70,8 @@ erDiagram
 
 В DLQ уходят исходные байты без изменений. Ключ: `transaction_id`, если его удалось прочитать, иначе пусто. Заголовки: `error`, `error_detail`, `original_topic`, `original_partition`, `original_offset`, `failed_at` и `trace_id`, если он был. Если сам DLQ недоступен, оффсет не коммитится и сообщение повторяется: оно не теряется.
 
+[Ручной повтор одного исправленного платежа из DLQ](docs/dlq-replay.md)
+
 ## Статусы транзакций
 
 Валидная транзакция сохраняется в Postgres как `pending` (строка в `transactions` без строки в `transaction_results`), затем получает итог:
