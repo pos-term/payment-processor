@@ -71,7 +71,9 @@ func run() error {
 	counters := metrics.New()
 	cons.WithMetrics(counters)
 	journal := events.New(rdb, store, "")
-	proc := processor.New(store, processor.NewRedisDeduper(rdb, cfg.DedupTTL), cons, cfg.MaxAmountMinor, log).WithEvents(journal)
+	proc := processor.New(store, processor.NewRedisDeduper(rdb, cfg.DedupTTL), cons, cfg.MaxAmountMinor, log).
+		WithPaymentRules(cfg.MinAmountMinor, cfg.AllowedCurrencies).
+		WithEvents(journal)
 	server := httpserver.New(cfg.HTTPAddr, cfg.APIToken, store, log,
 		httpserver.WithEventSource(journal),
 		httpserver.WithReadinessChecks(store.Ping, cons.Ping),

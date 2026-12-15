@@ -20,6 +20,8 @@ The service is configured through environment variables.
 | `MIGRATE_ON_START` | no | `true` | Apply Postgres migrations on startup |
 | `DEDUP_TTL` | no | `24h` | Lifetime of the deduplication key in Redis |
 | `MAX_AMOUNT_MINOR` | no | `10000000` | Payment limit in minor units (kopecks for RUB): above it the payment is `failed` with `LIMIT_EXCEEDED`. `0` disables the limit |
+| `MIN_AMOUNT_MINOR` | no | `0` | Minimum amount in minor units. Smaller amounts fail with `AMOUNT_BELOW_MINIMUM`. `0` disables the minimum |
+| `ALLOWED_CURRENCIES` | no | empty | Comma-separated uppercase codes, for example `RUB,USD`. An empty list accepts any valid currency |
 
 ## Database
 
@@ -74,10 +76,12 @@ A valid transaction is stored in Postgres as `pending` (a row in `transactions` 
 
 | Status | `reason` | When |
 |---|---|---|
-| `success` | `NULL` | the amount is not above `MAX_AMOUNT_MINOR`, or the limit is off |
-| `failed` | `LIMIT_EXCEEDED` | the amount is above `MAX_AMOUNT_MINOR` |
+| `failed` | `UNSUPPORTED_CURRENCY` | the currency is absent from the configured `ALLOWED_CURRENCIES` list |
+| `failed` | `AMOUNT_BELOW_MINIMUM` | the amount is below the enabled `MIN_AMOUNT_MINOR` bound |
+| `failed` | `LIMIT_EXCEEDED` | the amount is above the enabled `MAX_AMOUNT_MINOR` bound |
+| `success` | `NULL` | all enabled checks passed |
 
-A declined payment is an ordinary business result and does not go to the DLQ. There is only one rule for now; the list of `reason` codes will grow together with INFRA#1. The outcome is written once: a second write does not change a stored result. If the service dies between storing the transaction and the result, the transaction stays `pending` and a replay of the same Kafka record completes it. The result is published to Kafka, see the next section.
+Rules run in table order and bounds are inclusive. When both bounds are enabled, the minimum must be at most the maximum. A declined payment is stored in history and published as an ordinary result. The outcome is written once: a second write does not change a stored result. If the service dies between storing the transaction and the result, the transaction stays `pending` and a replay of the same Kafka record completes it. The result is published to Kafka, see the next section.
 
 ## Deduplication
 

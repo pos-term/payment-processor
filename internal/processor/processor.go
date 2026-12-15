@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/pos-term/payment-processor/internal/consumer"
@@ -17,8 +18,12 @@ const (
 	StatusFailed  = "failed"
 )
 
-// ReasonLimitExceeded is the reason code of a payment above the configured limit.
-const ReasonLimitExceeded = "LIMIT_EXCEEDED"
+// Business decline reasons shared by Kafka, REST, and SSE.
+const (
+	ReasonUnsupportedCurrency = "UNSUPPORTED_CURRENCY"
+	ReasonAmountBelowMinimum  = "AMOUNT_BELOW_MINIMUM"
+	ReasonLimitExceeded       = "LIMIT_EXCEEDED"
+)
 
 // Publisher writes to Kafka and returns after the broker acknowledged.
 type Publisher interface {
@@ -61,18 +66,27 @@ func (p *Processor) notify(ctx context.Context, log *slog.Logger, id string) {
 // Processor handles one record at a time. Handle returns nil only when the record needs no
 // further work, so the consumer may commit its offset. Any other error is transient: retry, do not commit.
 type Processor struct {
-	events         Events
-	store          Store
-	dedup          Deduper
-	pub            Publisher
-	maxAmountMinor int64
-	now            func() time.Time
-	log            *slog.Logger
+	events            Events
+	store             Store
+	dedup             Deduper
+	pub               Publisher
+	maxAmountMinor    int64
+	minAmountMinor    int64
+	allowedCurrencies []string
+	now               func() time.Time
+	log               *slog.Logger
 }
 
 // New builds a Processor. Payments above maxAmountMinor fail with LIMIT_EXCEEDED, 0 disables the limit.
 func New(store Store, dedup Deduper, pub Publisher, maxAmountMinor int64, log *slog.Logger) *Processor {
 	return &Processor{store: store, dedup: dedup, pub: pub, maxAmountMinor: maxAmountMinor, now: time.Now, log: log}
+}
+
+// WithPaymentRules configures the optional minimum and currency allowlist before processing starts.
+func (p *Processor) WithPaymentRules(minAmountMinor int64, allowedCurrencies []string) *Processor {
+	p.minAmountMinor = minAmountMinor
+	p.allowedCurrencies = slices.Clone(allowedCurrencies)
+	return p
 }
 
 // Handle processes a pos.transactions.v1 record.
@@ -178,11 +192,18 @@ func (p *Processor) deliver(ctx context.Context, log *slog.Logger, res storage.R
 	return nil
 }
 
-// decide is the business rule of the prototype: one amount limit.
+// Check the currency before the bounds, which are stated in that currency's minor units.
 func (p *Processor) decide(tx Transaction) (string, *string) {
-	if p.maxAmountMinor > 0 && tx.AmountMinor > p.maxAmountMinor {
-		reason := ReasonLimitExceeded
-		return StatusFailed, &reason
+	var reason string
+	switch {
+	case len(p.allowedCurrencies) > 0 && !slices.Contains(p.allowedCurrencies, tx.Currency):
+		reason = ReasonUnsupportedCurrency
+	case tx.AmountMinor < p.minAmountMinor:
+		reason = ReasonAmountBelowMinimum
+	case p.maxAmountMinor > 0 && tx.AmountMinor > p.maxAmountMinor:
+		reason = ReasonLimitExceeded
+	default:
+		return StatusSuccess, nil
 	}
-	return StatusSuccess, nil
+	return StatusFailed, &reason
 }

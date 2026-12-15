@@ -70,18 +70,26 @@ func TestResultsAreDeliveredToTheTerminal(t *testing.T) {
 	}
 	defer func() { _, _ = adm.DeleteTopics(ctx, cfg.InputTopic, cfg.DLQTopic, cfg.ResultsTopic) }()
 
-	const okID, bigID = "0192f0c4-7a3e-7b21-9d4e-00000000b001", "0192f0c4-7a3e-7b21-9d4e-00000000b002"
-	send := func(id string, amount int, terminal, trace string) {
+	const (
+		okID       = "0192f0c4-7a3e-7b21-9d4e-00000000b001"
+		bigID      = "0192f0c4-7a3e-7b21-9d4e-00000000b002"
+		smallID    = "0192f0c4-7a3e-7b21-9d4e-00000000b003"
+		currencyID = "0192f0c4-7a3e-7b21-9d4e-00000000b004"
+	)
+	send := func(id string, amount int, terminal, currency, trace string) {
 		v := strings.Replace(txJSON(id, amount), `"term-001"`, `"`+terminal+`"`, 1)
+		v = strings.Replace(v, `"RUB"`, `"`+currency+`"`, 1)
 		r := &kgo.Record{Topic: cfg.InputTopic, Key: []byte(terminal), Value: []byte(v),
 			Headers: []kgo.RecordHeader{{Key: "trace_id", Value: []byte(trace)}}}
 		if err := cl.ProduceSync(ctx, r).FirstErr(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	send(okID, 5000, "term-001", "trace-ok")
-	send(bigID, 50000, "term-002", "trace-big") // the limit below is 10000
-	send("not-a-uuid", 1, "term-001", "trace-bad")
+	send(okID, 500, "term-001", "RUB", "trace-ok") // The minimum is inclusive.
+	send(bigID, 50000, "term-002", "RUB", "trace-big")
+	send(smallID, 499, "term-001", "RUB", "trace-small")
+	send(currencyID, 499, "term-002", "USD", "trace-currency") // Currency has priority.
+	send("not-a-uuid", 1, "term-001", "RUB", "trace-bad")
 
 	cons, err := consumer.New(cfg, log)
 	if err != nil {
@@ -89,7 +97,8 @@ func TestResultsAreDeliveredToTheTerminal(t *testing.T) {
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	go func() { defer close(done); _ = cons.Run(runCtx, processor.New(store, noDedup{}, cons, 10000, log)) }()
+	proc := processor.New(store, noDedup{}, cons, 10000, log).WithPaymentRules(500, []string{"RUB"})
+	go func() { defer close(done); _ = cons.Run(runCtx, proc) }()
 	defer func() { cancel(); <-done; cons.Close() }()
 
 	reader, err := kgo.NewClient(kgo.SeedBrokers(cfg.Brokers...),
@@ -99,17 +108,18 @@ func TestResultsAreDeliveredToTheTerminal(t *testing.T) {
 	}
 	defer reader.Close()
 	var recs []*kgo.Record
-	for end := time.Now().Add(60 * time.Second); len(recs) < 2 && time.Now().Before(end); {
+	const wantResults = 4
+	for end := time.Now().Add(60 * time.Second); len(recs) < wantResults && time.Now().Before(end); {
 		c, cancel := context.WithTimeout(ctx, time.Second)
 		reader.PollFetches(c).EachRecord(func(r *kgo.Record) { recs = append(recs, r) })
 		cancel()
 	}
-	time.Sleep(time.Second) // a third, unwanted message would show up by now
+	time.Sleep(time.Second) // an unwanted fifth message would show up by now
 	c, cancelPoll := context.WithTimeout(ctx, time.Second)
 	reader.PollFetches(c).EachRecord(func(r *kgo.Record) { recs = append(recs, r) })
 	cancelPoll()
-	if len(recs) != 2 {
-		t.Fatalf("results = %d, want 2: the invalid message must not produce one", len(recs))
+	if len(recs) != wantResults {
+		t.Fatalf("results = %d, want %d: the invalid message must not produce one", len(recs), wantResults)
 	}
 
 	byID := map[string]*kgo.Record{}
@@ -159,7 +169,13 @@ func TestResultsAreDeliveredToTheTerminal(t *testing.T) {
 		if !ok || stored.ProcessedAt.UTC().Format("2006-01-02T15:04:05.000Z") != m.ProcessedAt {
 			t.Errorf("%s: published processed_at %q differs from the stored one", id, m.ProcessedAt)
 		}
+		if !ok || stored.Status != status ||
+			(reason == "") != (stored.Reason == nil) || (stored.Reason != nil && *stored.Reason != reason) {
+			t.Errorf("%s: stored status/reason = %s/%v, want %s/%q", id, stored.Status, stored.Reason, status, reason)
+		}
 	}
 	check(okID, "term-001", "trace-ok", "success", "")
 	check(bigID, "term-002", "trace-big", "failed", "LIMIT_EXCEEDED")
+	check(smallID, "term-001", "trace-small", "failed", "AMOUNT_BELOW_MINIMUM")
+	check(currencyID, "term-002", "trace-currency", "failed", "UNSUPPORTED_CURRENCY")
 }

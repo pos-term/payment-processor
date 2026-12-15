@@ -57,7 +57,7 @@ These are the guarantees the README promises. Several of them are only visible b
 4. **Postgres is the source of truth, Redis is a hint.** A payment is decided at most once, enforced by the `transactions` primary key and a single row in `transaction_results`. A Redis answer (`FirstSeen`) may only save work; it must never be the reason a payment is lost or processed twice. Redis errors degrade to Postgres-only with a warning, and the service must still start with Redis down.
 5. **Immutability.** A `transactions` row is never updated. A result is written once; a repeated save must not change it, and after saving the code reads the stored result back and publishes *that* (a republish after a crash must be byte-for-byte equivalent).
 6. **`pending` is derived.** There is no `pending` status in the database or in Kafka: it means "transaction row without a result row". Never write it as a stored status or publish it to Kafka; SSE may expose the derived pending snapshot.
-7. **DLQ is only for unfixable input.** `invalid_json`, `unsupported_schema_version` (checked before other fields), `validation_failed`. The original bytes go unchanged. If the DLQ publish fails, the offset is not committed. A business refusal (`failed` / `LIMIT_EXCEEDED`) is a normal result, never a DLQ message.
+7. **DLQ is only for unfixable input.** `invalid_json`, `unsupported_schema_version` (checked before other fields), `validation_failed`. The original bytes go unchanged. If the DLQ publish fails, the offset is not committed. A business decline follows the normal `failed` result path.
 8. **Keying.** Input and results are keyed by `terminal_id` (per-terminal ordering, one partition, one instance). DLQ is keyed by `transaction_id` when readable. Do not change keys without checking the [Kafka docs](https://github.com/pos-term/infra/blob/main/docs/kafka/README.md).
 9. **Scale limit.** At most 3 instances are useful: `pos.transactions.v1` has 3 partitions. Do not add process-local state that assumes a single instance.
 10. **No transactional outbox.** The at-least-once design plus terminal-side idempotency is deliberate (see README, "Гарантия доставки"). Do not introduce an outbox unless asked.
@@ -114,7 +114,7 @@ Keep this section current: tick items in the same PR that finishes them.
 - [x] Kafka consumer: group `payment-processor`, manual commits, retry with backoff
 - [x] DLQ for invalid JSON, unsupported schema version and failed validation
 - [x] Transaction status tracking in Postgres (`pending` -> `success` / `failed`)
-- [x] Business rule: amount limit (`MAX_AMOUNT_MINOR`, reason `LIMIT_EXCEEDED`)
+- [x] Business rules: optional currency allowlist and inclusive minimum/maximum amount bounds, with `UNSUPPORTED_CURRENCY`, `AMOUNT_BELOW_MINIMUM`, and `LIMIT_EXCEEDED`
 - [x] Two-level deduplication (Redis filter + Postgres source of truth), Redis outage tolerated
 - [x] Publishing results to `pos.transaction-results.v1` with at-least-once delivery
 - [x] Scale-out to 3 instances verified by integration test
@@ -131,7 +131,6 @@ Keep this section current: tick items in the same PR that finishes them.
 
 ### To do
 
-- [ ] More business rules and `reason` codes (the list is to be extended together with INFRA#1; today only `LIMIT_EXCEEDED`)
 - [ ] Publish the Docker image to a registry so [infra](https://github.com/pos-term/infra) no longer builds from the sibling directory
 - [ ] Optional: a DLQ replay tool or documented manual procedure
 

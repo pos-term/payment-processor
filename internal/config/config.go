@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,13 @@ type Config struct {
 	DedupTTL        time.Duration
 	// MaxAmountMinor is the payment limit in minor units, 0 disables it.
 	MaxAmountMinor int64
+	// MinAmountMinor is the minimum in minor units, 0 disables it.
+	MinAmountMinor int64
+	// AllowedCurrencies is empty when every valid currency code is accepted.
+	AllowedCurrencies []string
 }
+
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // Load reads the configuration through lookup (os.LookupEnv in production).
 // All problems are collected and returned together, so a misconfigured
@@ -42,9 +49,15 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 	cfg.DedupTTL = l.duration("DEDUP_TTL", 24*time.Hour)
 	cfg.MaxAmountMinor = l.nonNegativeInt("MAX_AMOUNT_MINOR", 10_000_000)
+	cfg.MinAmountMinor = l.nonNegativeInt("MIN_AMOUNT_MINOR", 0)
+	cfg.AllowedCurrencies = l.currencyList("ALLOWED_CURRENCIES")
 	cfg.MigrateOnStart = l.boolean("MIGRATE_ON_START", true)
 	cfg.LogLevel = l.logLevel("LOG_LEVEL", slog.LevelInfo)
 	cfg.KafkaBrokers = l.list("KAFKA_BROKERS")
+
+	if cfg.MaxAmountMinor > 0 && cfg.MinAmountMinor > cfg.MaxAmountMinor {
+		l.fail("MIN_AMOUNT_MINOR", "must be at most MAX_AMOUNT_MINOR when both limits are enabled")
+	}
 
 	if _, _, err := net.SplitHostPort(cfg.HTTPAddr); err != nil {
 		l.fail("HTTP_ADDR", "must be host:port or :port, got %q", cfg.HTTPAddr)
@@ -156,4 +169,19 @@ func (l *loader) list(key string) []string {
 		}
 	}
 	return out
+}
+
+func (l *loader) currencyList(key string) []string {
+	raw := l.str(key, "")
+	if raw == "" {
+		return nil
+	}
+	codes := strings.Split(raw, ",")
+	for i, code := range codes {
+		codes[i] = strings.TrimSpace(code)
+		if !currencyCode.MatchString(codes[i]) {
+			l.fail(key, "expected a three-letter uppercase currency code, got %q", codes[i])
+		}
+	}
+	return codes
 }
