@@ -125,6 +125,7 @@ Keep this section current: tick items in the same PR that finishes them.
 - [x] Bearer-token auth for `/v1/*` (`/healthz` and `/readyz` stay open)
 - [x] Readiness probe `GET /readyz` (Postgres and Kafka reachability) separate from the liveness `/healthz`
 - [x] GitHub Actions CI: gofmt, build, vet, and race tests with Kafka, Postgres and Redis
+- [x] GitHub Actions release workflow for versioned amd64/arm64 images in GHCR
 - [x] Prometheus `GET /metrics`: published results by status, published dead letters and processing retries
 - [x] Load testing with one and three instances: Kafka payment generator, end-to-end throughput and latency, consumer lag samples, and PostgreSQL reconciliation. See [bench/README.md](bench/README.md).
 
@@ -132,6 +133,6 @@ Keep this section current: tick items in the same PR that finishes them.
 
 ### To do
 
-- [ ] Publish the Docker image to a registry so [infra](https://github.com/pos-term/infra) no longer builds from the sibling directory
+- [ ] Publish the first release tag and verify the GHCR pull from [infra](https://github.com/pos-term/infra)
 
 When you finish an item, move it to Done, and update the README (both languages) if behaviour changed.
