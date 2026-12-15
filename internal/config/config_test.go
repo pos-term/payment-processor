@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,9 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if len(cfg.KafkaBrokers) != 2 || cfg.KafkaBrokers[1] != "kafka2:9092" {
 		t.Errorf("brokers not split and trimmed: %v", cfg.KafkaBrokers)
+	}
+	if cfg.MinAmountMinor != 0 || len(cfg.AllowedCurrencies) != 0 {
+		t.Errorf("new payment rules must default to off: %+v", cfg)
 	}
 }
 
@@ -90,6 +94,33 @@ func TestMaxAmountMinor(t *testing.T) {
 		if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "MAX_AMOUNT_MINOR") {
 			t.Errorf("MAX_AMOUNT_MINOR=%q: err = %v, want a MAX_AMOUNT_MINOR error", bad, err)
 		}
+	}
+}
+
+func TestPaymentRules(t *testing.T) {
+	m := valid()
+	m["ALLOWED_CURRENCIES"] = " RUB, USD "
+	m["MIN_AMOUNT_MINOR"] = "100"
+	m["MAX_AMOUNT_MINOR"] = "100"
+	cfg, err := Load(env(m))
+	if err != nil || cfg.MinAmountMinor != 100 || !slices.Equal(cfg.AllowedCurrencies, []string{"RUB", "USD"}) {
+		t.Fatalf("payment rules: %+v, %v", cfg, err)
+	}
+
+	m["MAX_AMOUNT_MINOR"] = "0"
+	if _, err := Load(env(m)); err != nil {
+		t.Fatalf("minimum with disabled maximum: %v", err)
+	}
+
+	m["MAX_AMOUNT_MINOR"] = "99"
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "MIN_AMOUNT_MINOR") {
+		t.Errorf("minimum above maximum: %v", err)
+	}
+	m["MIN_AMOUNT_MINOR"] = "-1"
+	m["ALLOWED_CURRENCIES"] = "RUB,,US1"
+	_, err = Load(env(m))
+	if err == nil || !strings.Contains(err.Error(), "MIN_AMOUNT_MINOR") || !strings.Contains(err.Error(), "ALLOWED_CURRENCIES") {
+		t.Errorf("expected both invalid settings: %v", err)
 	}
 }
 

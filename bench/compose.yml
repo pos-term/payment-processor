@@ -23,3 +23,7 @@ services:
     image: pos-term-payment-processor:loadtest
     container_name: !reset null
     ports: !reset []
+    environment:
+      MIN_AMOUNT_MINOR: "0"
+      MAX_AMOUNT_MINOR: "10000000"
+      ALLOWED_CURRENCIES: ""
