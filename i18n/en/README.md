@@ -200,6 +200,22 @@ The consumer tests create their own topic and group.
 
 [GitHub Actions](../../.github/workflows/ci.yml) checks formatting, build and `go vet`, then runs the full test suite with `-race` against separate Kafka, Postgres and Redis containers. Checks run for pull requests into `main` and pushes to `main`. A skipped test fails the run.
 
+## Publishing the Docker image
+
+After CI passes on `main`, tag the verified commit and push the tag to GitHub. The [publish workflow](../../.github/workflows/publish-image.yml) runs for tags of the form `vX.Y.Z`.
+
+```bash
+git switch main
+git pull --ff-only origin main
+git tag -a v0.1.0 -m "payment-processor v0.1.0"
+git push origin v0.1.0
+docker buildx imagetools inspect ghcr.io/pos-term/payment-processor:v0.1.0
+```
+
+Run the last command after the workflow succeeds. The GHCR image supports `linux/amd64` and `linux/arm64`. Pulling a private package requires `docker login ghcr.io` with a GitHub classic token that has `read:packages` and access to the package.
+
+[Infra](https://github.com/pos-term/infra) pulls the published image for regular deployments. The benchmark builds the processor from the current checkout through its own [Compose override](../../bench/compose.yml).
+
 ## Load testing
 
 [Payment generator, repeatable setup, and results for one and three processors](../../bench/README.md).

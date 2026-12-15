@@ -200,6 +200,22 @@ TEST_KAFKA_BROKERS=localhost:9094 TEST_POSTGRES_DSN='postgres://pos:pos@localhos
 
 [GitHub Actions](.github/workflows/ci.yml) проверяет форматирование, сборку и `go vet`, затем прогоняет все тесты с `-race` на отдельных контейнерах Kafka, Postgres и Redis. Проверки запускаются на PR в `main` и при пуше в `main`. Пропущенный тест делает прогон неуспешным.
 
+## Публикация Docker-образа
+
+После прохождения CI на `main` поставьте тег релиза на проверенный коммит и отправьте его на GitHub. [Workflow публикации](.github/workflows/publish-image.yml) запускается по тегам формата `vX.Y.Z`.
+
+```bash
+git switch main
+git pull --ff-only origin main
+git tag -a v0.1.0 -m "payment-processor v0.1.0"
+git push origin v0.1.0
+docker buildx imagetools inspect ghcr.io/pos-term/payment-processor:v0.1.0
+```
+
+Последнюю команду выполните после успешного запуска workflow. Образ в GHCR содержит версии для `linux/amd64` и `linux/arm64`. Для скачивания приватного пакета требуется вход через `docker login ghcr.io` с токеном GitHub classic с правом `read:packages` и доступом к пакету.
+
+Для обычного запуска [infra](https://github.com/pos-term/infra) скачивает опубликованный образ. Нагрузочный стенд собирает процессор из текущего checkout через отдельный [Compose override](bench/compose.yml).
+
 ## Нагрузочная проверка
 
 [Генератор, порядок запуска и результаты для одного и трёх процессоров](bench/README.md).

@@ -20,6 +20,8 @@ services:
       - "127.0.0.1:16379:6379"
 
   payment-processor:
+    build:
+      context: ../payment-processor
     image: pos-term-payment-processor:loadtest
     container_name: !reset null
     ports: !reset []
