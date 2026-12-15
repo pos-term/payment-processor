@@ -113,6 +113,7 @@ Keep this section current: tick items in the same PR that finishes them.
 - [x] Postgres schema and embedded migrations (`transactions`, `transaction_results`, `published_at`)
 - [x] Kafka consumer: group `payment-processor`, manual commits, retry with backoff
 - [x] DLQ for invalid JSON, unsupported schema version and failed validation
+- [x] [Manual replay procedure for one corrected DLQ payment](docs/dlq-replay.md)
 - [x] Transaction status tracking in Postgres (`pending` -> `success` / `failed`)
 - [x] Business rules: optional currency allowlist and inclusive minimum/maximum amount bounds, with `UNSUPPORTED_CURRENCY`, `AMOUNT_BELOW_MINIMUM`, and `LIMIT_EXCEEDED`
 - [x] Two-level deduplication (Redis filter + Postgres source of truth), Redis outage tolerated
@@ -132,6 +133,5 @@ Keep this section current: tick items in the same PR that finishes them.
 ### To do
 
 - [ ] Publish the Docker image to a registry so [infra](https://github.com/pos-term/infra) no longer builds from the sibling directory
-- [ ] Optional: a DLQ replay tool or documented manual procedure
 
 When you finish an item, move it to Done, and update the README (both languages) if behaviour changed.

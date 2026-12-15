@@ -70,6 +70,8 @@ A message that a retry cannot fix goes to `pos.transactions.dlq.v1`; then its of
 
 The DLQ gets the original bytes unchanged. Key: `transaction_id` if it could be read, otherwise empty. Headers: `error`, `error_detail`, `original_topic`, `original_partition`, `original_offset`, `failed_at`, and `trace_id` when present. If the DLQ itself is unavailable, the offset is not committed and the message is retried: it is not lost.
 
+[Manual replay of one corrected DLQ payment](../../docs/dlq-replay.md) (Russian)
+
 ## Transaction statuses
 
 A valid transaction is stored in Postgres as `pending` (a row in `transactions` without a row in `transaction_results`) and then gets its outcome:
